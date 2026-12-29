@@ -1,0 +1,54 @@
+name: lab-iot
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "${LAB_IP:?}:1883:1883"
+    environment:
+      ESP_PASSWORD: ${ESP_PASSWORD:?}
+      READER_PASSWORD: ${READER_PASSWORD:?}
+    volumes:
+      - ./broker:/lab:ro
+      - mqtt_data:/mosquitto/data
+    entrypoint: ["/bin/sh", "/lab/start.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -u lector -P \"$$READER_PASSWORD\" -t 'lab/esp32-01/status' -E -W 4"]
+      interval: 10s
+      timeout: 6s
+      retries: 5
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    networks: [storage]
+    volumes:
+      - mongo_data:/data/db
+      - ./init.js:/docker-entrypoint-initdb.d/usuario.js:ro
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: ${ADMIN_PASSWORD:?}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:?}
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "127.0.0.1", "--eval", "db.adminCommand({ping:1})"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+  consumer:
+    build: ./consumer
+    restart: unless-stopped
+    networks: [default, storage]
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    environment:
+      READER_PASSWORD: ${READER_PASSWORD:?}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:?}
+networks:
+  default: {}
+  storage:
+    internal: true
+volumes:
+  mongo_data:
+  mqtt_data:

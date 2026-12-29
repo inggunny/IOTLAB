@@ -1,0 +1,7 @@
+user esp32-01
+topic write lab/esp32-01/telemetry
+topic write lab/esp32-01/status
+
+user lector
+topic read lab/esp32-01/telemetry
+topic read lab/esp32-01/status
